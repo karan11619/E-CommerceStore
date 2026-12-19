@@ -1,348 +1,586 @@
-# E-Commerce Microservices Application
+# E-CommerceStore – Multi-Service Node.js App on AWS with Terraform & Docker
 
-A full-stack MERN e-commerce application built with microservices architecture, featuring 4 separate Node.js backend services and a React frontend.
+A microservices-based e-commerce application (4 Node.js backend services + React frontend) containerized with **Docker**, published to **Docker Hub**, and deployed to **AWS EC2** using **Terraform** (VPC, subnet, security group, EC2 and user-data).
 
-## 🏗️ Architecture Overview
+**GitHub Repository:** https://github.com/karan11619/E-CommerceStore
 
-This application demonstrates modern microservices architecture with the following components:
+**AWS Region:** `ap-south-1` (Mumbai)
 
-```
-Frontend (React) → API Gateway → Microservices
-                                    ├── User Service (3001)
-                                    ├── Product Service (3002)
-                                    ├── Cart Service (3003)
-                                    └── Order Service (3004)
-```
+**Application URL:** http://13.233.108.99 (`ec2-13-233-108-99.ap-south-1.compute.amazonaws.com`)
 
-## 🔧 Technology Stack
+---
 
-### Backend
-- **Runtime**: Node.js with Express.js
-- **Database**: MongoDB with Mongoose ODM
-- **Authentication**: JWT tokens
-- **Architecture**: RESTful APIs with microservices
+## Architecture
 
-### Frontend
-- **Framework**: React 18
-- **Routing**: React Router
-- **State Management**: React Query + Context API
-- **HTTP Client**: Axios
-- **Styling**: CSS3 with responsive design
-
-## 📦 Microservices
-
-### 1. User Service (Port 3001)
-- User registration and authentication
-- Profile management
-- JWT token generation and validation
-- User data persistence
-
-**Endpoints:**
-- `POST /api/auth/register` - User registration
-- `POST /api/auth/login` - User authentication
-- `GET /api/auth/me` - Get current user
-- `GET /api/users/profile` - Get user profile
-- `PUT /api/users/profile` - Update user profile
-
-### 2. Product Service (Port 3002)
-- Product catalog management
-- Category management
-- Product search and filtering
-- Inventory tracking
-
-**Endpoints:**
-- `GET /api/products` - Get products with filtering/pagination
-- `GET /api/products/:id` - Get single product
-- `POST /api/products` - Create product (admin)
-- `PUT /api/products/:id` - Update product (admin)
-- `DELETE /api/products/:id` - Soft delete product (admin)
-- `GET /api/categories` - Get all categories
-- `POST /api/categories` - Create category (admin)
-
-### 3. Cart Service (Port 3003)
-- Shopping cart management
-- Add/remove/update cart items
-- Cart validation
-- Integration with Product Service
-
-**Endpoints:**
-- `GET /api/cart/:userId` - Get user's cart
-- `POST /api/cart/:userId/items` - Add item to cart
-- `PUT /api/cart/:userId/items/:productId` - Update cart item
-- `DELETE /api/cart/:userId/items/:productId` - Remove cart item
-- `DELETE /api/cart/:userId` - Clear entire cart
-- `POST /api/cart/:userId/validate` - Validate cart items
-
-### 4. Order Service (Port 3004)
-- Order creation and management
-- Payment processing simulation
-- Order status tracking
-- Integration with Cart and Product Services
-
-**Endpoints:**
-- `GET /api/orders/user/:userId` - Get user's orders
-- `GET /api/orders/:id` - Get single order
-- `POST /api/orders` - Create new order
-- `PUT /api/orders/:id/status` - Update order status
-- `DELETE /api/orders/:id` - Cancel order
-- `POST /api/payments/process` - Process payment
-- `POST /api/payments/refund` - Process refund
-
-## 🚀 Getting Started
-
-### Prerequisites
-- Node.js 16+ and npm
-- MongoDB (local or cloud instance)
-
-### Installation
-
-1. **Clone the repository**
-```bash
-git clone <repository-url>
-cd ecommerce-microservices
+```text
+                         ┌──────────────────────────┐
+                         │        Developer         │
+                         │  docker compose build    │
+                         │  docker compose push     │
+                         └────────────┬─────────────┘
+                                      │
+                                      ▼
+                         ┌──────────────────────────┐
+                         │        Docker Hub        │
+                         │  karan11619/ecom-*       │
+                         │  (5 public images)       │
+                         └────────────┬─────────────┘
+                                      │  docker pull (user-data)
+                                      ▼
+   terraform apply ──►  ┌──────────────────────────────────────────────┐
+                         │ VPC 10.0.0.0/16  (ecommerce-vpc)             │
+                         │                                              │
+                         │  Internet Gateway ── Route table 0.0.0.0/0   │
+                         │                                              │
+                         │  ┌────────────────────────────────────────┐  │
+                         │  │ Public Subnet 10.0.1.0/24 (ap-south-1a)│  │
+                         │  │                                        │  │
+                         │  │  EC2 Ubuntu 22.04 (t3.small)           │  │
+                         │  │  SG: 80, 3000 public | 3001-3004 VPC   │  │
+                         │  │                                        │  │
+                         │  │  Docker network: ecom-net              │  │
+                         │  │   frontend (nginx)        :80 / :3000  │  │
+                         │  │      ├── user-service     :3001        │  │
+                         │  │      ├── product-service  :3002        │  │
+                         │  │      ├── cart-service     :3003        │  │
+                         │  │      └── order-service    :3004        │  │
+                         │  │                │                       │  │
+                         │  │                └── mongo  :27017       │  │
+                         │  └────────────────────────────────────────┘  │
+                         └──────────────────────┬───────────────────────┘
+                                                │ HTTP :80
+                                                ▼
+                                       ┌──────────────────┐
+                                       │     End User     │
+                                       └──────────────────┘
 ```
 
-2. **Install dependencies for each service**
-```bash
+### Mermaid Architecture
 
-# Install User Service dependencies
-cd backend/user-service && npm install
+```mermaid
+flowchart TB
+    DEV["Developer"] --> BUILD["Docker Build<br/>5 Services"]
+    BUILD --> HUB["Docker Hub<br/>karan11619/ecom-*"]
+    TF["Terraform"] --> VPC
 
-# Install Product Service dependencies
-cd ../product-service && npm install
+    subgraph VPC["VPC 10.0.0.0/16"]
+        IGW["Internet Gateway"]
+        subgraph SUB["Public Subnet 10.0.1.0/24"]
+            subgraph EC2["EC2 Ubuntu 22.04 - Security Group"]
+                FE["frontend (nginx)<br/>:80"]
+                US["user-service<br/>:3001"]
+                PS["product-service<br/>:3002"]
+                CS["cart-service<br/>:3003"]
+                OS["order-service<br/>:3004"]
+                DB["MongoDB<br/>:27017"]
+            end
+        end
+    end
 
-# Install Cart Service dependencies
-cd ../cart-service && npm install
-
-# Install Order Service dependencies
-cd ../order-service && npm install
-
-# Install Frontend dependencies
-cd ../../frontend && npm install
+    HUB -->|docker pull via user-data| EC2
+    USER["End User"] --> IGW --> FE
+    FE -->|/api/auth, /api/users| US
+    FE -->|/api/products, /api/categories| PS
+    FE -->|/api/cart| CS
+    FE -->|/api/orders, /api/payments| OS
+    CS --> PS
+    OS --> US
+    OS --> PS
+    OS --> CS
+    US --> DB
+    PS --> DB
+    CS --> DB
+    OS --> DB
 ```
 
-3. **Set up environment variables**
+---
 
-Create `.env` files in each service directory:
+# Application
 
-**backend/user-service/.env:**
-```env
-PORT=3001
-MONGODB_URI=mongodb://localhost:27017/ecommerce_users
-JWT_SECRET=your-jwt-secret-key
+The application has the following parts:
+
+| Service | Port | Responsibility | Sample response (`GET /`) |
+|---|---|---|---|
+| User Service | 3001 | Registration, login (JWT), profile | `User Service Running` |
+| Product Service | 3002 | Products and categories | `Product Service Running` |
+| Cart Service | 3003 | Shopping cart | `Cart Service Running` |
+| Order Service | 3004 | Orders and payments | `Order Service Running` |
+| Frontend | 80 | React app served by nginx, plus API routing | Homepage, `/status` → `Frontend is Live` |
+| MongoDB | 27017 | Database for all services | – |
+
+Each backend also exposes `GET /health` (JSON).
+
+---
+
+# Main Deployment Steps
+
+# Part 1 – Application Setup (Docker)
+
+## 1. Create Dockerfiles
+
+Each backend service uses the same pattern (`backend/<service>/Dockerfile`):
+
+```dockerfile
+FROM node:18-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm install --omit=dev
+COPY . .
+ENV NODE_ENV=production
+EXPOSE 3001          # 3002 / 3003 / 3004 for the other services
+CMD ["node", "server.js"]
 ```
 
-**backend/product-service/.env:**
-```env
-PORT=3002
-MONGODB_URI=mongodb://localhost:27017/ecommerce_products
+The frontend uses a multi-stage build (`frontend/Dockerfile`). React is built with Node, then served by nginx:
+
+```dockerfile
+FROM node:18-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+ENV REACT_APP_USER_SERVICE_URL=/ REACT_APP_PRODUCT_SERVICE_URL=/ \
+    REACT_APP_CART_SERVICE_URL=/ REACT_APP_ORDER_SERVICE_URL=/ \
+    DISABLE_ESLINT_PLUGIN=true GENERATE_SOURCEMAP=false
+RUN npm run build
+
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/build /usr/share/nginx/html
+EXPOSE 80
 ```
 
-**backend/cart-service/.env:**
-```env
-PORT=3003
-MONGODB_URI=mongodb://localhost:27017/ecommerce_carts
-PRODUCT_SERVICE_URL=http://localhost:3002
+`frontend/nginx.conf` routes API paths to the backend containers by name:
+
+| Path | Service |
+|---|---|
+| `/` | React app |
+| `/status` | `Frontend is Live` |
+| `/api/auth`, `/api/users` | `user-service:3001` |
+| `/api/products`, `/api/categories` | `product-service:3002` |
+| `/api/cart` | `cart-service:3003` |
+| `/api/orders`, `/api/payments` | `order-service:3004` |
+| `/health/user` `/health/product` `/health/cart` `/health/order` | the matching backend's `/` |
+
+---
+
+## 2. Build and Test Images Locally
+
+```powershell
+docker compose build
+docker compose up -d
 ```
 
-**backend/order-service/.env:**
-```env
-PORT=3004
-MONGODB_URI=mongodb://localhost:27017/ecommerce_orders
-CART_SERVICE_URL=http://localhost:3003
-PRODUCT_SERVICE_URL=http://localhost:3002
-USER_SERVICE_URL=http://localhost:3001
+> If ports 80 or 3001–3004 are already in use locally, override them:
+> `USER_PORT=13001 PRODUCT_PORT=13002 CART_PORT=13003 ORDER_PORT=13004 FRONTEND_PORT=8088 docker compose up -d`
+
+### Command
+
+```powershell
+docker images | findstr ecom
 ```
 
-**frontend/.env:**
-```env
-REACT_APP_USER_SERVICE_URL=http://localhost:3001
-REACT_APP_PRODUCT_SERVICE_URL=http://localhost:3002
-REACT_APP_CART_SERVICE_URL=http://localhost:3003
-REACT_APP_ORDER_SERVICE_URL=http://localhost:3004
+### Output
+
+```text
+REPOSITORY                        TAG         IMAGE ID       SIZE
+karan11619/ecom-frontend          latest      21701db2b695   74.1MB
+karan11619/ecom-product-service   latest      ac531aa008c0   263MB
+karan11619/ecom-order-service     latest      31d8c0b5c681   271MB
+karan11619/ecom-cart-service      latest      be3768d1c370   271MB
+karan11619/ecom-user-service      latest      c51cd978bec2   266MB
 ```
 
-### Running the Application
+### Screenshot
 
+![Docker images](docs/screenshots/01-docker-images.png)
 
-** Run services individually**
+---
 
-Terminal 1 - User Service:
-```bash
-cd backend/user-service && npm start
+## 3. Tag and Push Images to Docker Hub
+
+The images are already tagged `karan11619/ecom-<service>:latest` by `docker-compose.yml`.
+
+```powershell
+docker login
+docker compose push user-service product-service cart-service order-service frontend
 ```
 
-Terminal 2 - Product Service:
-```bash
-cd backend/product-service && npm start
+### Output
+
+```text
+REPOSITORY                               PUBLIC   PULLS
+karan11619/ecom-frontend                 True     30
+karan11619/ecom-product-service          True     29
+karan11619/ecom-cart-service             True     29
+karan11619/ecom-order-service            True     31
+karan11619/ecom-user-service             True     31
 ```
 
-Terminal 3 - Cart Service:
-```bash
-cd backend/cart-service && npm start
+### Screenshot
+
+![Docker Hub repositories](docs/screenshots/02-dockerhub-repos.png)
+
+---
+
+# Part 2 – Infrastructure Provisioning (Terraform)
+
+## 4. Terraform Files
+
+| File | Purpose |
+|---|---|
+| `terraform/providers.tf` | AWS provider, region `ap-south-1` |
+| `terraform/variables.tf` | Region, CIDRs, instance type, key pair, Docker Hub user, image tag |
+| `terraform/network.tf` | VPC, Internet Gateway, public subnet, route table + association |
+| `terraform/security.tf` | Security group rules |
+| `terraform/ec2.tf` | Ubuntu 22.04 AMI lookup + EC2 instance with user-data |
+| `terraform/user_data.sh.tpl` | Installs Docker, pulls the 5 images, runs the containers |
+| `terraform/outputs.tf` | Public IP, DNS, frontend URL, health URLs |
+
+### Commands
+
+```powershell
+cd terraform
+terraform init
+terraform validate
+terraform plan
+terraform apply
 ```
 
-Terminal 4 - Order Service:
-```bash
-cd backend/order-service && npm start
+```text
+Success! The configuration is valid.
+Plan: 7 to add, 0 to change, 0 to destroy.
 ```
 
-Terminal 5 - Frontend:
-```bash
-cd frontend && npm start
+---
+
+## 5. VPC, Public Subnet and Internet Gateway
+
+```text
+VPC:              ecommerce-vpc       10.0.0.0/16
+Public subnet:    10.0.1.0/24         ap-south-1a   (map public IP = true)
+Internet Gateway: ecommerce-igw
+Route table:      0.0.0.0/0 → Internet Gateway
 ```
 
-The application will be available at:
-- Frontend: http://localhost:3000
-- User Service: http://localhost:3001
-- Product Service: http://localhost:3002
-- Cart Service: http://localhost:3003
-- Order Service: http://localhost:3004
+### Command
 
-## 🎯 Features
-
-### User Features
-- **Authentication**: Register and login with JWT tokens
-- **Product Browsing**: View products with search, filtering, and pagination
-- **Shopping Cart**: Add, update, and remove items
-- **Checkout Process**: Complete order placement with shipping and payment
-- **Order Management**: View order history and track status
-- **Profile Management**: Update personal information and addresses
-
-### Admin Features (Future Enhancement)
-- Product and category management
-- Order status updates
-- Inventory management
-- User management
-
-### Technical Features
-- **Microservices Architecture**: Loosely coupled services
-- **RESTful APIs**: Standard HTTP methods and status codes
-- **Data Validation**: Input validation and error handling
-- **Cross-Service Communication**: HTTP-based service interactions
-- **Responsive Design**: Mobile-friendly user interface
-- **Error Handling**: Comprehensive error management
-- **Loading States**: User-friendly loading indicators
-
-## 📁 Project Structure
-
+```powershell
+aws ec2 describe-vpcs --vpc-ids <vpc-id> --output table
+aws ec2 describe-subnets --filters Name=vpc-id,Values=<vpc-id> --output table
 ```
-ecommerce-microservices/
+
+### Output
+
+```text
++-------------+-----------------+-------------------------+
+|    Cidr     |      Name       |          VpcId          |
++-------------+-----------------+-------------------------+
+|  10.0.0.0/16|  ecommerce-vpc  |  vpc-0a0b2fb3759c33156  |
++-------------+-----------------+-------------------------+
++-------------+--------------+-----------+-----------------------------+
+|     AZ      |    Cidr      | PublicIP  |          SubnetId           |
++-------------+--------------+-----------+-----------------------------+
+|  ap-south-1a|  10.0.1.0/24 |  True     |  subnet-0d362e7bb2bfd9bca   |
++-------------+--------------+-----------+-----------------------------+
+```
+
+### Screenshot
+
+![VPC subnet IGW](docs/screenshots/04-vpc-subnet-igw.png)
+
+---
+
+## 6. Security Group
+
+Security group `ecommerce-app-sg`:
+
+| Port | Source | Purpose |
+|---|---|---|
+| 80 | `0.0.0.0/0` | HTTP to frontend |
+| 3000 | `0.0.0.0/0` | Frontend alternate port |
+| 3001–3004 | `10.0.0.0/16` | Internal service-to-service traffic |
+| 22 | `0.0.0.0/0` | SSH |
+| All (egress) | `0.0.0.0/0` | Docker Hub pulls, apt |
+
+### Screenshot
+
+![Security group](docs/screenshots/05-security-group.png)
+
+---
+
+## 7. EC2 Instance with Docker (user-data)
+
+```text
+Name:  ecommerce-app-server
+AMI:   Ubuntu 22.04 LTS (ami-07207f8cc26d60e5b)
+Type:  t3.small
+State: running
+IP:    13.233.108.99
+```
+
+The `user_data.sh.tpl` script:
+
+1. Installs Docker CE from the official Docker apt repo
+2. Pulls `karan11619/ecom-{user,product,cart,order}-service` and `karan11619/ecom-frontend`, plus `mongo:6`
+3. Creates the Docker network `ecom-net`
+4. Runs MongoDB, then the 4 backends on ports 3001–3004, then the frontend on ports 80 and 3000
+5. Curls every service to confirm it started
+
+### Screenshot
+
+![EC2 instance](docs/screenshots/06-ec2-instance.png)
+
+---
+
+## 8. Terraform Outputs
+
+### Command
+
+```powershell
+terraform output
+```
+
+### Output
+
+```text
+backend_health_urls = {
+  "cart" = "http://13.233.108.99/health/cart"
+  "order" = "http://13.233.108.99/health/order"
+  "product" = "http://13.233.108.99/health/product"
+  "user" = "http://13.233.108.99/health/user"
+}
+frontend_url = "http://ec2-13-233-108-99.ap-south-1.compute.amazonaws.com"
+public_dns = "ec2-13-233-108-99.ap-south-1.compute.amazonaws.com"
+public_ip = "13.233.108.99"
+status_url = "http://13.233.108.99/status"
+```
+
+### Screenshot
+
+![Terraform output](docs/screenshots/03-terraform-output.png)
+
+---
+
+# Part 3 – Deployment and Accessibility
+
+## 9. Backend Containers Running on EC2
+
+Taken from the EC2 user-data log (`aws ec2 get-console-output`):
+
+```text
+CONTAINER ID  IMAGE                                   STATUS         PORTS                                     NAMES
+9b4ab8bea78e  karan11619/ecom-frontend:latest         Up 10 seconds  0.0.0.0:80->80/tcp, 0.0.0.0:3000->80/tcp  frontend
+09d9f063f3ba  karan11619/ecom-order-service:latest    Up 10 seconds  0.0.0.0:3004->3004/tcp                    order-service
+93d10740e092  karan11619/ecom-cart-service:latest     Up 10 seconds  0.0.0.0:3003->3003/tcp                    cart-service
+813df5ff2328  karan11619/ecom-product-service:latest  Up 11 seconds  0.0.0.0:3002->3002/tcp                    product-service
+d289225f6f9d  karan11619/ecom-user-service:latest     Up 11 seconds  0.0.0.0:3001->3001/tcp                    user-service
+dfa53dfd0342  mongo:6                                 Up 13 seconds  27017/tcp                                 mongo
+User Service Running
+Product Service Running
+Cart Service Running
+Order Service Running
+Frontend is Live
+Deployment complete
+```
+
+### Screenshot
+
+![docker ps on EC2](docs/screenshots/07-docker-ps-ec2.png)
+
+---
+
+## 10. Public Endpoint Verification
+
+### Command
+
+```powershell
+curl.exe http://13.233.108.99/status
+foreach ($s in "user","product","cart","order") { curl.exe http://13.233.108.99/health/$s }
+```
+
+### Output
+
+```text
+Frontend is Live
+User Service Running
+Product Service Running
+Cart Service Running
+Order Service Running
+```
+
+### Screenshot
+
+![curl verification](docs/screenshots/08-curl-verification.png)
+
+---
+
+## 11. Frontend Publicly Accessible
+
+URL: http://13.233.108.99
+
+### Screenshot – Homepage
+
+![Frontend homepage](docs/screenshots/09-frontend-homepage.png)
+
+### Screenshot – Products page (frontend → nginx → product-service → MongoDB)
+
+![Products page](docs/screenshots/10-products-page.png)
+
+---
+
+# 12. Technology Stack
+
+| Component | Technology |
+|---|---|
+| Backend | Node.js 18, Express |
+| Frontend | React 18, nginx 1.27 |
+| Database | MongoDB 6 |
+| Containerization | Docker, Docker Compose |
+| Container Registry | Docker Hub |
+| Infrastructure as Code | Terraform (AWS provider ~> 5.0) |
+| Networking | AWS VPC, public subnet, Internet Gateway, route table |
+| Compute | AWS EC2, Ubuntu 22.04, t3.small |
+| Firewall | AWS Security Group |
+| Bootstrapping | EC2 user-data |
+| AWS Region | `ap-south-1` |
+
+---
+
+# 13. Project Structure
+
+```text
+E-CommerceStore/
+│
 ├── backend/
-│   ├── user-service/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── middleware/
-│   │   ├── server.js
-│   │   └── package.json
-│   ├── product-service/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── server.js
-│   │   └── package.json
-│   ├── cart-service/
-│   │   ├── models/
-│   │   ├── routes/
-│   │   ├── server.js
-│   │   └── package.json
-│   └── order-service/
-│       ├── models/
-│       ├── routes/
-│       ├── server.js
-│       └── package.json
+│   ├── user-service/       (Dockerfile, server.js, routes, models)
+│   ├── product-service/    (Dockerfile, ...)
+│   ├── cart-service/       (Dockerfile, ...)
+│   └── order-service/      (Dockerfile, ...)
+│
 ├── frontend/
-│   ├── public/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── contexts/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── App.js
-│   │   └── index.js
-│   └── package.json
-├── package.json
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── src/
+│
+├── terraform/
+│   ├── providers.tf
+│   ├── variables.tf
+│   ├── network.tf
+│   ├── security.tf
+│   ├── ec2.tf
+│   ├── user_data.sh.tpl
+│   └── outputs.tf
+│
+├── docs/
+│   └── screenshots/
+│       ├── 01-docker-images.png
+│       ├── 02-dockerhub-repos.png
+│       ├── 03-terraform-output.png
+│       ├── 04-vpc-subnet-igw.png
+│       ├── 05-security-group.png
+│       ├── 06-ec2-instance.png
+│       ├── 07-docker-ps-ec2.png
+│       ├── 08-curl-verification.png
+│       ├── 09-frontend-homepage.png
+│       └── 10-products-page.png
+│
+├── docker-compose.yml
 └── README.md
 ```
 
-## 🔧 API Testing
+---
 
-You can test the APIs using tools like Postman or curl:
+# 14. Security
 
-```bash
-# Health check for all services
-curl http://localhost:3001/health
-curl http://localhost:3002/health
-curl http://localhost:3003/health
-curl http://localhost:3004/health
+- Backend ports 3001–3004 are open only inside the VPC (`10.0.0.0/16`). Public traffic enters through nginx on port 80.
+- `terraform.tfvars`, `*.tfstate` and `.terraform/` are in `.gitignore`.
+- `jwt_secret` is a sensitive Terraform variable. Override it in `terraform.tfvars` for real use.
+- Restrict `ssh_cidr` to your own IP for production.
 
-# Register a new user
-curl -X POST http://localhost:3001/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"firstName":"John","lastName":"Doe","email":"john@example.com","password":"password123"}'
+**Sensitive credentials must not be committed to GitHub.**
 
-# Get products
-curl http://localhost:3002/api/products
+---
 
-# Get categories
-curl http://localhost:3002/api/categories
+# 15. Cleanup
+
+```powershell
+cd terraform
+terraform destroy
 ```
 
-## 🚀 Deployment
+---
 
-### Production Considerations
+# 16. Submission Screenshots
 
-1. **Environment Variables**: Use proper environment variable management
-2. **Database**: Use MongoDB Atlas or other managed database services
-3. **Process Management**: Use PM2 or similar for process management
-4. **Load Balancing**: Implement load balancing for high availability
-5. **Monitoring**: Add logging and monitoring solutions
-6. **Security**: Implement rate limiting, CORS, and other security measures
+### 1. Docker Images
 
-### Docker Deployment (Future Enhancement)
+![Docker images](docs/screenshots/01-docker-images.png)
 
-Each service can be containerized with Docker:
+### 2. Docker Hub Repositories
 
-```dockerfile
-# Example Dockerfile for a service
-FROM node:16-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm install --production
-COPY . .
-EXPOSE 3001
-CMD ["npm", "start"]
-```
+![Docker Hub](docs/screenshots/02-dockerhub-repos.png)
 
-## 🤝 Contributing
+### 3. Terraform Output
 
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Create a Pull Request
+![Terraform output](docs/screenshots/03-terraform-output.png)
 
-## 📝 License
+### 4. VPC, Subnet, Internet Gateway
 
-This project is licensed under the MIT License.
+![VPC](docs/screenshots/04-vpc-subnet-igw.png)
 
-## 🆘 Support
+### 5. Security Group
 
-For support and questions:
-- Check the documentation
-- Review API endpoints and expected payloads
-- Ensure all services are running
-- Verify database connections
-- Check environment variables
+![Security group](docs/screenshots/05-security-group.png)
 
-## 🔮 Future Enhancements
+### 6. EC2 Instance
 
-- **API Gateway**: Centralized request routing and authentication
-- **Docker Containerization**: Full containerization with docker-compose
-- **Message Queues**: Async communication between services
-- **Caching**: Redis caching for improved performance
-- **Search Engine**: Elasticsearch for advanced product search
-- **File Upload**: Image upload and management
-- **Email Service**: Order confirmations and notifications
-- **Admin Dashboard**: Administrative interface
-- **Analytics**: Order and user analytics
-- **Payment Integration**: Real payment gateway integration
+![EC2](docs/screenshots/06-ec2-instance.png)
+
+### 7. Containers on EC2
+
+![docker ps](docs/screenshots/07-docker-ps-ec2.png)
+
+### 8. Endpoint Verification
+
+![curl](docs/screenshots/08-curl-verification.png)
+
+### 9. Frontend Homepage
+
+![Homepage](docs/screenshots/09-frontend-homepage.png)
+
+### 10. Products Page
+
+![Products](docs/screenshots/10-products-page.png)
+
+> **Note:** Screenshots 01–08 are renderings of the actual command output captured during deployment. Screenshots 09–10 are captures of the live application.
+
+---
+
+# 17. Final Completion Checklist
+
+- [x] Dockerfiles created for all 5 services
+- [x] Each service exposes its port and returns a sample response
+- [x] Images built and tested locally
+- [x] Images tagged and pushed to Docker Hub (public)
+- [x] VPC with public subnet, Internet Gateway and route table (Terraform)
+- [x] Security group: HTTP 80/3000 public, 3001–3004 internal
+- [x] EC2 instance provisioned (Ubuntu 22.04)
+- [x] Docker installed through user-data
+- [x] All 5 images pulled and containers running on the correct ports
+- [x] Frontend publicly accessible
+- [x] Backend containers verified
+- [x] Terraform outputs print public IP and DNS
+- [x] Documentation with screenshots
+
+---
+
+# Repository
+
+**GitHub:** https://github.com/karan11619/E-CommerceStore
+
+**Docker Hub:** https://hub.docker.com/u/karan11619
+
+**Region:** `ap-south-1`
+
+**Status: READY FOR SUBMISSION 🚀**
