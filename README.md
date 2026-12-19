@@ -582,5 +582,3 @@ terraform destroy
 **Docker Hub:** https://hub.docker.com/u/karan11619
 
 **Region:** `ap-south-1`
-
-**Status: READY FOR SUBMISSION 🚀**
