@@ -1,0 +1,59 @@
+# Local build & test of all 5 services (+ MongoDB)
+# Usage: docker compose up --build   ->  http://localhost
+services:
+  mongo:
+    image: mongo:6
+    container_name: mongo
+    restart: unless-stopped
+
+  user-service:
+    build: ./backend/user-service
+    image: ${DOCKERHUB_USER:-karan11619}/ecom-user-service:latest
+    container_name: user-service
+    environment:
+      - PORT=3001
+      - MONGODB_URI=mongodb://mongo:27017/ecommerce_users
+      - JWT_SECRET=${JWT_SECRET:-change_me}
+    ports: ["${USER_PORT:-3001}:3001"]
+    depends_on: [mongo]
+
+  product-service:
+    build: ./backend/product-service
+    image: ${DOCKERHUB_USER:-karan11619}/ecom-product-service:latest
+    container_name: product-service
+    environment:
+      - PORT=3002
+      - MONGODB_URI=mongodb://mongo:27017/ecommerce_products
+    ports: ["${PRODUCT_PORT:-3002}:3002"]
+    depends_on: [mongo]
+
+  cart-service:
+    build: ./backend/cart-service
+    image: ${DOCKERHUB_USER:-karan11619}/ecom-cart-service:latest
+    container_name: cart-service
+    environment:
+      - PORT=3003
+      - MONGODB_URI=mongodb://mongo:27017/ecommerce_carts
+      - PRODUCT_SERVICE_URL=http://product-service:3002
+    ports: ["${CART_PORT:-3003}:3003"]
+    depends_on: [mongo]
+
+  order-service:
+    build: ./backend/order-service
+    image: ${DOCKERHUB_USER:-karan11619}/ecom-order-service:latest
+    container_name: order-service
+    environment:
+      - PORT=3004
+      - MONGODB_URI=mongodb://mongo:27017/ecommerce_orders
+      - USER_SERVICE_URL=http://user-service:3001
+      - PRODUCT_SERVICE_URL=http://product-service:3002
+      - CART_SERVICE_URL=http://cart-service:3003
+    ports: ["${ORDER_PORT:-3004}:3004"]
+    depends_on: [mongo]
+
+  frontend:
+    build: ./frontend
+    image: ${DOCKERHUB_USER:-karan11619}/ecom-frontend:latest
+    container_name: frontend
+    ports: ["${FRONTEND_PORT:-80}:80"]
+    depends_on: [user-service, product-service, cart-service, order-service]

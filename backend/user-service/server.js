@@ -22,6 +22,11 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/ecommerce
 app.use('/api/users', require('./routes/users'));
 app.use('/api/auth', require('./routes/auth'));
 
+// Root - sample response
+app.get('/', (req, res) => {
+  res.send('User Service Running');
+});
+
 // Health check
 app.get('/health', (req, res) => {
   res.json({ service: 'User Service', status: 'OK', port: PORT });
